@@ -1,98 +1,242 @@
-import { Image } from 'expo-image';
-import { Platform, StyleSheet } from 'react-native';
+import { theme } from "@/constants/theme";
+import { ensureUser } from "@/lib/auth";
+import {
+  getMyDisplayName,
+  sanitizeDisplayName,
+  upsertMyDisplayName,
+} from "@/lib/profiles";
+import Ionicons from "@expo/vector-icons/Ionicons";
+import { router } from "expo-router";
+import { useEffect, useState } from "react";
+import {
+  Alert,
+  Modal,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
 
-import { HelloWave } from '@/components/hello-wave';
-import ParallaxScrollView from '@/components/parallax-scroll-view';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { Link } from 'expo-router';
+export default function PlayEntryScreen() {
+  const [showNameModal, setShowNameModal] = useState(false);
+  const [pendingName, setPendingName] = useState("");
+  const [savingName, setSavingName] = useState(false);
+  const [userId, setUserId] = useState<string | null>(null);
 
-export default function HomeScreen() {
+  useEffect(() => {
+    (async () => {
+      try {
+        const user = await ensureUser();
+        setUserId(user.id);
+        const existing = await getMyDisplayName(user.id);
+        if (!sanitizeDisplayName(existing ?? "")) {
+          setShowNameModal(true);
+        }
+      } catch (error) {
+        console.warn("Play auth bootstrap error:", error);
+      }
+    })();
+  }, []);
+
+  const saveDisplayName = async () => {
+    const clean = sanitizeDisplayName(pendingName);
+    if (!clean || !userId || savingName) {
+      if (!clean) {
+        Alert.alert("Name required", "Please enter a display name.");
+      }
+      return;
+    }
+    setSavingName(true);
+    const saved = await upsertMyDisplayName(userId, clean);
+    setSavingName(false);
+    if (!saved) {
+      Alert.alert("Could not save name", "Please try again.");
+      return;
+    }
+    setPendingName(saved);
+    setShowNameModal(false);
+  };
+
   return (
-    <ParallaxScrollView
-      headerBackgroundColor={{ light: '#A1CEDC', dark: '#1D3D47' }}
-      headerImage={
-        <Image
-          source={require('@/assets/images/partial-react-logo.png')}
-          style={styles.reactLogo}
+    <View style={styles.container}>
+      <View style={styles.hero}>
+        <View style={styles.logoRing}>
+          <Ionicons name="basketball" size={44} color={theme.orange} />
+        </View>
+        <Text style={styles.brand}>Rep</Text>
+        <Text style={styles.tagline}>
+          Run pickup games. Track your progress.
+        </Text>
+        <Text style={styles.description}>
+          Find courts, match up, track your record.
+        </Text>
+      </View>
+      <Pressable
+        style={styles.playButton}
+        onPress={() => router.push("/(tabs)/courts" as never)}
+      >
+        <Ionicons
+          name="play"
+          size={26}
+          color={theme.bg}
+          style={styles.playIcon}
         />
-      }>
-      <ThemedView style={styles.titleContainer}>
-        <ThemedText type="title">Welcome!</ThemedText>
-        <HelloWave />
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 1: Try it</ThemedText>
-        <ThemedText>
-          Edit <ThemedText type="defaultSemiBold">app/(tabs)/index.tsx</ThemedText> to see changes.
-          Press{' '}
-          <ThemedText type="defaultSemiBold">
-            {Platform.select({
-              ios: 'cmd + d',
-              android: 'cmd + m',
-              web: 'F12',
-            })}
-          </ThemedText>{' '}
-          to open developer tools.
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <Link href="/modal">
-          <Link.Trigger>
-            <ThemedText type="subtitle">Step 2: Explore</ThemedText>
-          </Link.Trigger>
-          <Link.Preview />
-          <Link.Menu>
-            <Link.MenuAction title="Action" icon="cube" onPress={() => alert('Action pressed')} />
-            <Link.MenuAction
-              title="Share"
-              icon="square.and.arrow.up"
-              onPress={() => alert('Share pressed')}
-            />
-            <Link.Menu title="More" icon="ellipsis">
-              <Link.MenuAction
-                title="Delete"
-                icon="trash"
-                destructive
-                onPress={() => alert('Delete pressed')}
-              />
-            </Link.Menu>
-          </Link.Menu>
-        </Link>
+        <Text style={styles.playButtonText}>Play</Text>
+      </Pressable>
 
-        <ThemedText>
-          {`Tap the Explore tab to learn more about what's included in this starter app.`}
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 3: Get a fresh start</ThemedText>
-        <ThemedText>
-          {`When you're ready, run `}
-          <ThemedText type="defaultSemiBold">npm run reset-project</ThemedText> to get a fresh{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> directory. This will move the current{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> to{' '}
-          <ThemedText type="defaultSemiBold">app-example</ThemedText>.
-        </ThemedText>
-      </ThemedView>
-    </ParallaxScrollView>
+      <Modal
+        visible={showNameModal}
+        transparent
+        animationType="fade"
+        onRequestClose={() => {}}
+      >
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalCard}>
+            <Text style={styles.modalTitle}>Pick a name</Text>
+            <Text style={styles.modalSub}>Viewable by other players.</Text>
+            <TextInput
+              style={styles.nameInput}
+              placeholder="Your name"
+              placeholderTextColor={theme.textMuted}
+              value={pendingName}
+              onChangeText={setPendingName}
+              autoCapitalize="words"
+              autoCorrect={false}
+              maxLength={24}
+              editable={!savingName}
+            />
+            <Pressable
+              style={styles.saveButton}
+              onPress={saveDisplayName}
+              disabled={savingName}
+            >
+              <Text style={styles.saveButtonText}>
+                {savingName ? "Saving..." : "Save name"}
+              </Text>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  titleContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
+  container: {
+    flex: 1,
+    padding: 24,
+    justifyContent: "flex-start",
+    alignItems: "center",
+    backgroundColor: theme.bg,
   },
-  stepContainer: {
-    gap: 8,
+  hero: {
+    width: "100%",
+    marginTop: 40,
+    alignItems: "center",
+    backgroundColor: theme.surface,
+    borderRadius: 20,
+    paddingVertical: 32,
+    paddingHorizontal: 22,
+    borderWidth: 1,
+    borderColor: theme.border,
+  },
+  logoRing: {
+    width: 88,
+    height: 88,
+    borderRadius: 44,
+    borderWidth: 3,
+    borderColor: theme.orange,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 16,
+    backgroundColor: theme.bgElevated,
+  },
+  brand: {
+    fontSize: 46,
+    fontWeight: "900",
+    color: theme.text,
     marginBottom: 8,
+    letterSpacing: 1,
   },
-  reactLogo: {
-    height: 178,
-    width: 290,
-    bottom: 0,
-    left: 0,
-    position: 'absolute',
+  tagline: {
+    fontSize: 17,
+    fontWeight: "700",
+    color: theme.orange,
+    textAlign: "center",
+    marginBottom: 10,
+  },
+  description: {
+    fontSize: 14,
+    color: theme.textSecondary,
+    textAlign: "center",
+    lineHeight: 21,
+  },
+  playButton: {
+    width: "100%",
+    maxWidth: 360,
+    paddingVertical: 22,
+    borderRadius: 16,
+    backgroundColor: theme.orange,
+    alignItems: "center",
+    justifyContent: "center",
+    flexDirection: "row",
+    gap: 10,
+    marginTop: 22,
+    borderWidth: 1,
+    borderColor: theme.orangeDark,
+  },
+  playIcon: { marginRight: 2 },
+  playButtonText: {
+    color: theme.bg,
+    fontSize: 22,
+    fontWeight: "900",
+    letterSpacing: 0.8,
+  },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.75)",
+    justifyContent: "center",
+    padding: 24,
+  },
+  modalCard: {
+    backgroundColor: theme.surface,
+    borderRadius: 16,
+    padding: 18,
+    borderWidth: 1,
+    borderColor: theme.border,
+  },
+  modalTitle: {
+    fontSize: 22,
+    fontWeight: "800",
+    color: theme.text,
+    marginBottom: 6,
+  },
+  modalSub: {
+    color: theme.textSecondary,
+    marginBottom: 12,
+  },
+  nameInput: {
+    borderWidth: 1,
+    borderColor: theme.border,
+    backgroundColor: theme.bgElevated,
+    borderRadius: 12,
+    color: theme.text,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    marginBottom: 12,
+  },
+  saveButton: {
+    backgroundColor: theme.orange,
+    borderRadius: 12,
+    paddingVertical: 12,
+    alignItems: "center",
+    borderWidth: 1,
+    borderColor: theme.orangeDark,
+  },
+  saveButtonText: {
+    color: theme.bg,
+    fontWeight: "800",
+    fontSize: 16,
   },
 });
